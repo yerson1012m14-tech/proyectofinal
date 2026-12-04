@@ -1,5 +1,4 @@
 #import "AppDelegate.h"
-#import "ViewController.h"
 #import "HomeViewController.h"
 #import "MainSettingsViewController.h"
 #import "LicenseViewController.h"
@@ -126,25 +125,6 @@
 
     /*
      * =========================================================
-     * EXPLORAR
-     * =========================================================
-     */
-
-    ViewController *explorerVC =
-        [[ViewController alloc] init];
-
-    UINavigationController *explorerNav =
-        [[UINavigationController alloc]
-            initWithRootViewController:explorerVC];
-
-    explorerNav.tabBarItem =
-        [[UITabBarItem alloc]
-            initWithTitle:@"Explorar"
-                      image:[UIImage systemImageNamed:@"magnifyingglass"]
-                        tag:1];
-
-    /*
-     * =========================================================
      * AJUSTES
      * =========================================================
      */
@@ -220,12 +200,6 @@
     self.mainTabBar =
         [[UITabBarController alloc] init];
 
-    /*
-     * EXPLORAR queda creado arriba y su código NO se borra.
-     * Simplemente no lo incluimos por ahora en las pestañas visibles.
-     * Para mostrarlo otra vez, basta con volver a agregar explorerNav
-     * a este arreglo.
-     */
     self.mainTabBar.viewControllers =
         @[
             homeNav,
