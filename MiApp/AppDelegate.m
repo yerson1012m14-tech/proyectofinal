@@ -1,4 +1,5 @@
 #import "AppDelegate.h"
+#import "ViewController.h"
 #import "HomeViewController.h"
 #import "MainSettingsViewController.h"
 #import "LicenseViewController.h"
@@ -88,7 +89,7 @@
     [[UITabBar appearance]
         setScrollEdgeAppearance:tabAppearance];
 
-    // Los dos botones de la barra INFERIOR se muestran rojos al seleccionarse.
+    // Los botones de la barra INFERIOR se muestran rojos al seleccionarse.
     UIColor *tabRed = [UIColor colorWithRed:0.95 green:0.08 blue:0.10 alpha:1.0];
     tabAppearance.stackedLayoutAppearance.selected.iconColor = tabRed;
     tabAppearance.stackedLayoutAppearance.selected.titleTextAttributes =
@@ -122,6 +123,13 @@
             initWithTitle:@"Inicio"
                       image:[UIImage systemImageNamed:@"house.fill"]
                         tag:0];
+
+    UINavigationController *explorerNav =
+        [[UINavigationController alloc] initWithRootViewController:[[ViewController alloc] init]];
+    explorerNav.tabBarItem =
+        [[UITabBarItem alloc] initWithTitle:@"Explorar"
+                                      image:[UIImage systemImageNamed:@"magnifyingglass"]
+                                        tag:1];
 
     /*
      * =========================================================
@@ -203,6 +211,7 @@
     self.mainTabBar.viewControllers =
         @[
             homeNav,
+            explorerNav,
             settingsNav
         ];
 

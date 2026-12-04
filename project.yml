@@ -9,6 +9,12 @@ targets:
     platform: iOS
     sources:
       - path: MiApp
+        excludes:
+          - ContentView.swift
+          - pathleak.h
+          - pathleak.m
+          - worse_query.h
+          - worse_query.m
     dependencies:
       - sdk: AVFoundation.framework
       - sdk: NetworkExtension.framework
