@@ -18,10 +18,12 @@ targets:
     settings:
       base:
         INFOPLIST_FILE: MiApp/Info.plist
-        CODE_SIGN_ENTITLEMENTS: MiApp/NetworkExtensions.entitlements
+        # CAMBIO 1: Apuntar al entitlements que tiene el App Group del motor
+        CODE_SIGN_ENTITLEMENTS: MiApp/worse_query/worse_query.entitlements
         PRODUCT_BUNDLE_IDENTIFIER: com.apple.mobile.MobileHouseArrest
         CODE_SIGNING_ALLOWED: NO
-
+        # CAMBIO 2: Declarar explícitamente el Bridging Header
+        SWIFT_OBJC_BRIDGING_HEADER: MiApp/worse_query/worse_query-Bridging-Header.h
 
   XFLocalTunnel:
     type: app-extension
