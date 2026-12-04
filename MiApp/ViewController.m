@@ -219,6 +219,8 @@ static UIColor *textoGris(void) { return [UIColor colorWithWhite:0.50 alpha:1.0]
 @property (nonatomic, copy) NSArray<NSString *> *coincidencias;
 @property (nonatomic, strong) UILabel *vacioLabel;
 @property (nonatomic, strong) UIActivityIndicatorView *spinner;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *rutasPorBundle;
+@property (nonatomic, assign) BOOL escaneando;
 @end
 
 @implementation ViewController
@@ -290,34 +292,95 @@ static UIColor *textoGris(void) { return [UIColor colorWithWhite:0.50 alpha:1.0]
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    [self cargarApps];
+    if (self.rutasPorBundle.count == 0) [self cargarApps];
 }
 
 - (void)cargarApps {
-    NSMutableSet<NSString *> *identificadores = [NSMutableSet set];
-    NSString *propio = NSBundle.mainBundle.bundleIdentifier;
-    if (propio.length) [identificadores addObject:propio];
+    if (self.escaneando) return;
+    self.escaneando = YES;
 
-    @try {
-        Class<XFExploreWorkspace> clase = (Class<XFExploreWorkspace>)NSClassFromString(@"LSApplicationWorkspace");
-        if ([clase respondsToSelector:@selector(defaultWorkspace)]) {
-            id<XFExploreWorkspace> workspace = [clase defaultWorkspace];
-            if ([workspace respondsToSelector:@selector(allApplications)]) {
-                for (id<XFExploreApplicationInfo> app in [workspace allApplications]) {
-                    if (![app respondsToSelector:@selector(applicationIdentifier)]) continue;
-                    NSString *identificador = [app applicationIdentifier];
-                    if ([identificador isKindOfClass:NSString.class] &&
-                        identificador.length && ![identificador hasPrefix:@"com.apple."]) {
-                        [identificadores addObject:identificador];
-                    }
+    if (!self.rutasPorBundle) self.rutasPorBundle = [NSMutableDictionary dictionary];
+
+    // Lo único que sabemos sin escanear: nosotros mismos
+    NSString *propio = NSBundle.mainBundle.bundleIdentifier;
+    if (propio.length) {
+        self.identificadores = @[propio];
+        [self filtrarApps];
+    }
+
+    [self.spinner startAnimating];
+
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSMutableDictionary<NSString *, NSString *> *mapa = [NSMutableDictionary dictionary];
+        NSFileManager *fm = [NSFileManager defaultManager];
+
+        // Inode de referencia: mucho mejor que un 500000 fijo
+        uint64_t maxInode = 200000;
+        NSURL *tmp = [fm.temporaryDirectory URLByAppendingPathComponent:
+                      [NSString stringWithFormat:@".base_%@", NSUUID.UUID.UUIDString]];
+        [@"x" writeToURL:tmp atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        struct stat st;
+        if (stat(tmp.path.fileSystemRepresentation, &st) == 0) {
+            maxInode = st.st_ino + 20000;
+        }
+        [fm removeItemAtURL:tmp error:nil];
+
+        NSArray<NSString *> *raices = @[
+            @"/private/var/mobile/Containers/Data/Application",
+            @"/private/var/mobile/Containers/Shared/AppGroup"
+        ];
+
+        for (NSString *raiz in raices) {
+            NSArray<NSString *> *rutas = pathleak(raiz, maxInode) ?: @[];
+            NSLog(@"pathleak %@ -> %lu rutas", raiz, (unsigned long)rutas.count);
+
+            for (NSString *ruta in rutas) {
+                int64_t h = worse_query(ruta, kAppGroup, false, false);
+                if (h <= 0) continue;
+
+                NSString *bid = nil;
+
+                // 1) xattr
+                char buf[512];
+                ssize_t len = getxattr(ruta.fileSystemRepresentation,
+                                       "com.apple.containermanager.identifier",
+                                       buf, sizeof(buf) - 1, 0, 0);
+                if (len > 0) {
+                    buf[len] = 0;
+                    bid = [NSString stringWithUTF8String:buf];
                 }
+
+                // 2) fallback: plist de metadatos
+                if (!bid.length) {
+                    NSString *plist = [ruta stringByAppendingPathComponent:
+                                       @".com.apple.mobile_container_manager.metadata.plist"];
+                    NSDictionary *meta = [NSDictionary dictionaryWithContentsOfFile:plist];
+                    bid = meta[@"MCMMetadataIdentifier"];
+                }
+
+                if ([bid isKindOfClass:NSString.class] && bid.length) {
+                    if (!mapa[bid]) mapa[bid] = ruta;
+                }
+
+                worse_query_release(h);
             }
         }
-    } @catch (NSException *exception) {
-        // Algunas versiones de iOS restringen la lista. El identificador propio sigue disponible.
-    }
-    self.identificadores = [identificadores.allObjects sortedArrayUsingSelector:@selector(localizedStandardCompare:)];
-    [self filtrarApps];
+
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self.spinner stopAnimating];
+            self.escaneando = NO;
+
+            [self.rutasPorBundle addEntriesFromDictionary:mapa];
+
+            NSMutableSet *set = [NSMutableSet setWithArray:mapa.allKeys];
+            if (propio.length) [set addObject:propio];
+
+            self.identificadores = [set.allObjects sortedArrayUsingSelector:@selector(localizedStandardCompare:)];
+            [self filtrarApps];
+
+            NSLog(@"Bundle IDs encontrados: %lu", (unsigned long)self.identificadores.count);
+        });
+    });
 }
 
 - (void)filtrarApps {
@@ -368,44 +431,18 @@ static UIColor *textoGris(void) { return [UIColor colorWithWhite:0.50 alpha:1.0]
 }
 
 - (void)abrirContenedorDeApp:(NSString *)bundleID {
-    [self.spinner startAnimating];
-    self.tv.userInteractionEnabled = NO;
-
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        // 1) pathleak: fuerza bruta de inodes para listar los contenedores UUID
-        NSArray<NSString *> *rutas = pathleak(kDataRoot, 500000) ?: @[];
-
-        // 2) worse_query + getxattr: identificar cuál contenedor es de este bundle ID
-        NSString *encontrado = nil;
-        for (NSString *ruta in rutas) {
-            int64_t h = consumirExtension(ruta);
-            if (h > 0) {
-                NSString *bid = bundleIDDeRuta(ruta);
-                worse_query_release(h);
-                if ([bid isEqualToString:bundleID]) {
-                    encontrado = ruta;
-                    break;
-                }
-            }
-        }
-
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [self.spinner stopAnimating];
-            self.tv.userInteractionEnabled = YES;
-
-            if (encontrado.length) {
-                FileBrowserVC *fb = [FileBrowserVC new];
-                fb.ruta = encontrado;
-                [self.navigationController pushViewController:fb animated:YES];
-            } else {
-                UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Sin contenedor"
-                    message:[NSString stringWithFormat:@"No se pudo resolver el contenedor de %@.\nVerifica que esté instalada y que el App Group exista.", bundleID]
-                    preferredStyle:UIAlertControllerStyleAlert];
-                [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-                [self presentViewController:a animated:YES completion:nil];
-            }
-        });
-    });
+    NSString *ruta = self.rutasPorBundle[bundleID];
+    if (!ruta.length) {
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Sin contenedor"
+            message:[NSString stringWithFormat:@"No se resolvió la ruta de %@.", bundleID]
+            preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:a animated:YES completion:nil];
+        return;
+    }
+    FileBrowserVC *fb = [FileBrowserVC new];
+    fb.ruta = ruta;
+    [self.navigationController pushViewController:fb animated:YES];
 }
 
 @end
