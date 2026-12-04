@@ -1011,7 +1011,7 @@ numberOfRowsInSection:
 
     /*
      * INFORMACIÓN:
-     * versión + diagnóstico de motores
+     * versión + diagnóstico de FilzaSlop
      */
     return 2;
 }
@@ -1378,8 +1378,8 @@ numberOfRowsInSection:
             cell.imageView.image =
                 [UIImage systemImageNamed:@"cpu.fill"];
             cell.imageView.tintColor = [self accentColor];
-            cell.textLabel.text = @"Motores de XITFORGE";
-            cell.detailTextLabel.text = @"Ver estado y versiones";
+            cell.textLabel.text = @"Diagnóstico de FilzaSlop";
+            cell.detailTextLabel.text = @"Ver estado";
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
             return cell;
         }
@@ -1469,10 +1469,10 @@ heightForRowAtIndexPath:
         deselectRowAtIndexPath:indexPath
                       animated:YES];
 
-    // Diagnóstico informativo: no activa los motores.
+    // Muestra el estado de FilzaSlop.
     if (indexPath.section == 2 && indexPath.row == 1) {
         UIAlertController *alert =
-            [UIAlertController alertControllerWithTitle:@"Motores de XITFORGE"
+            [UIAlertController alertControllerWithTitle:@"Diagnóstico de FilzaSlop"
                                                 message:[XITForgeEngineManager diagnosticReport]
                                          preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:@"Cerrar"
