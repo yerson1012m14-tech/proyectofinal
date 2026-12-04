@@ -110,7 +110,7 @@ if (isAppContainer) {
     query_set_group_identifiers(query, identifier);
 }
 
-xpc_release(identifier);
+
 query_set_part(query, 3); // The query's part sets our base path, part 3 is Library/Caches
     if (alt_flags) {
         query_set_flags(query, 0x0000000800000000ULL); // Accessing App Group containers on iOS 26.x needs different flags, for whatever reason
