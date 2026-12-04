@@ -84,6 +84,7 @@ int64_t worse_query(NSString *target, NSString *group, bool alt_flags, bool crea
     container_query_free_fn query_free = (container_query_free_fn)dlsym(mgr, "container_query_free");
     container_copy_sandbox_token_fn copy_sandbox_token = (container_copy_sandbox_token_fn)dlsym(mgr, "container_copy_sandbox_token");
     sandbox_extension_consume_fn consume_extension = (sandbox_extension_consume_fn)dlsym(RTLD_DEFAULT, "sandbox_extension_consume");
+    
     if (!query_create || !query_set_class || !query_set_identifiers || !query_set_group_identifiers || !query_set_flags || !query_set_part || !query_get_single_result || !query_free || !copy_sandbox_token || !consume_extension) {
         dlclose(mgr);
         return -2; // Failed to resolve a function (unsupported OS)
@@ -96,22 +97,22 @@ int64_t worse_query(NSString *target, NSString *group, bool alt_flags, bool crea
         return -3; // Failed to create query
     }
     
-    // Set up query
-xpc_object_t identifier = xpc_string_create(group.UTF8String);
-
-// Detectar si la ruta es un Contenedor de App o un App Group
-BOOL isAppContainer = [target containsString:@"/var/mobile/Containers/Data/Application/"];
-
-if (isAppContainer) {
-    query_set_class(query, 1); // Clase 1 para Contenedores de Apps (WhatsApp, Instagram, etc.)
-    query_set_identifiers(query, identifier);
-} else {
-    query_set_class(query, 7); // Clase 7 para App Groups
-    query_set_group_identifiers(query, identifier);
-}
-
-
-query_set_part(query, 3); // The query's part sets our base path, part 3 is Library/Caches
+    // Set up query - Detección automática de clase
+    xpc_object_t identifier = xpc_string_create(group.UTF8String);
+    
+    // Detectar si la ruta es un Contenedor de App (Clase 1) o un App Group (Clase 7)
+    BOOL isAppContainer = [target containsString:@"/var/mobile/Containers/Data/Application/"];
+    
+    if (isAppContainer) {
+        query_set_class(query, 1); // Clase 1 para Contenedores de Apps (WhatsApp, Instagram, etc.)
+        query_set_identifiers(query, identifier);
+    } else {
+        query_set_class(query, 7); // Clase 7 para App Groups
+        query_set_group_identifiers(query, identifier);
+    }
+    
+    query_set_part(query, 3); // The query's part sets our base path, part 3 is Library/Caches
+    
     if (alt_flags) {
         query_set_flags(query, 0x0000000800000000ULL); // Accessing App Group containers on iOS 26.x needs different flags, for whatever reason
     } else {
@@ -133,6 +134,7 @@ query_set_part(query, 3); // The query's part sets our base path, part 3 is Libr
         clean_symlink(group);
         return -5; // Query rejected by containermanagerd
     }
+    
     char *token = copy_sandbox_token(result);
     if (!token) {
         query_free(query);
