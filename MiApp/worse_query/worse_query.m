@@ -97,11 +97,21 @@ int64_t worse_query(NSString *target, NSString *group, bool alt_flags, bool crea
     }
     
     // Set up query
-    xpc_object_t identifier;
-    query_set_class(query, 7); // We're only using class 7 here (appGroup), which goes to containermanagerd
-    identifier = xpc_string_create(group.UTF8String);
+xpc_object_t identifier = xpc_string_create(group.UTF8String);
+
+// Detectar si la ruta es un Contenedor de App o un App Group
+BOOL isAppContainer = [target containsString:@"/var/mobile/Containers/Data/Application/"];
+
+if (isAppContainer) {
+    query_set_class(query, 1); // Clase 1 para Contenedores de Apps (WhatsApp, Instagram, etc.)
+    query_set_identifiers(query, identifier);
+} else {
+    query_set_class(query, 7); // Clase 7 para App Groups
     query_set_group_identifiers(query, identifier);
-    query_set_part(query, 3); // The query's part sets our base path, part 3 is Library/Caches
+}
+
+xpc_release(identifier);
+query_set_part(query, 3); // The query's part sets our base path, part 3 is Library/Caches
     if (alt_flags) {
         query_set_flags(query, 0x0000000800000000ULL); // Accessing App Group containers on iOS 26.x needs different flags, for whatever reason
     } else {
